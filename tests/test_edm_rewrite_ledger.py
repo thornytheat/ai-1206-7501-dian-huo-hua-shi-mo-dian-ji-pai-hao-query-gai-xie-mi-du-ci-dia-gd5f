@@ -130,6 +130,52 @@ class TestEdmRewriteLedger(unittest.TestCase):
                 self.ledger.export_receipts_atomic(blocker / "nested_receipts.json")
             self.assertEqual(ctx.exception.code, "ERR_EXPORT_PATH_UNWRITABLE")
 
+    def test_idempotent_retry_reuses_original_receipt_without_duplicate(self) -> None:
+        first = self.ledger.append_receipt(
+            query_id="q-pub-1",
+            edition_id="ed-v1",
+            config_hash="cfg-1",
+            route_bucket="PRIMARY",
+            payload={"top_grade": "POCO-EDM-3", "release_id": "rel-1"},
+            idempotent=True,
+        )
+        # Retrying the same publish (same query_id) must return the original receipt.
+        retry = self.ledger.append_receipt(
+            query_id="q-pub-1",
+            edition_id="ed-v2",
+            config_hash="cfg-2",
+            route_bucket="CANARY",
+            payload={"top_grade": "ISO-63", "release_id": "rel-1"},
+            idempotent=True,
+        )
+        self.assertEqual(first.receipt_id, retry.receipt_id)
+        self.assertEqual(first.seq_no, retry.seq_no)
+        self.assertEqual(first.entry_hash, retry.entry_hash)
+        # The ledger must contain only one row for this publish.
+        rows, _ = self.ledger.list_receipts(limit=500)
+        self.assertEqual(len([r for r in rows if r.query_id == "q-pub-1"]), 1)
+        verify = self.ledger.verify_chain()
+        self.assertTrue(verify.valid)
+        self.assertEqual(verify.checked_count, 1)
+
+    def test_non_idempotent_append_still_records_distinct_receipts(self) -> None:
+        self.ledger.append_receipt(
+            query_id="q-pub-2",
+            edition_id="ed-v1",
+            config_hash="cfg-1",
+            route_bucket="PRIMARY",
+            payload={"top_grade": "POCO-EDM-3"},
+        )
+        self.ledger.append_receipt(
+            query_id="q-pub-2",
+            edition_id="ed-v1",
+            config_hash="cfg-1",
+            route_bucket="PRIMARY",
+            payload={"top_grade": "POCO-EDM-3"},
+        )
+        rows, _ = self.ledger.list_receipts(limit=500)
+        self.assertEqual(len([r for r in rows if r.query_id == "q-pub-2"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

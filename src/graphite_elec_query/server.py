@@ -11,6 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from graphite_elec_query.canary_release_arbiter import (
+    AnnotationSample,
+    CanaryArbitrationError,
+    QueryProbe,
+)
 from graphite_elec_query.pipeline import GraphiteQueryPipeline
 from graphite_elec_query.wal_vault_db import StaleEditionError
 
@@ -22,6 +27,11 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/editions/publish", "summary": "Publish dictionary edition with optimistic lock"},
     {"method": "POST", "path": "/api/editions/canary", "summary": "Set canary edition routing percentage"},
     {"method": "POST", "path": "/api/editions/rollback", "summary": "Rollback active edition to prior version"},
+    {"method": "POST", "path": "/api/canary/release", "summary": "Open idempotent canary release arbitration scope"},
+    {"method": "POST", "path": "/api/canary/arbitrate", "summary": "Compare a query batch across stable and canary editions"},
+    {"method": "POST", "path": "/api/canary/annotation", "summary": "Submit a late annotation sample that may revoke a decision"},
+    {"method": "POST", "path": "/api/canary/rollback", "summary": "Withdraw a canary release so late PASS cannot reopen it"},
+    {"method": "GET", "path": "/api/canary/report", "summary": "Inspect canary release scope and per-query decisions"},
     {"method": "POST", "path": "/api/query/rewrite", "summary": "Rewrite EDM query and block incompatible coarse grades"},
     {"method": "POST", "path": "/api/compat/check", "summary": "Check grade physical compatibility for EDM mode"},
     {"method": "GET", "path": "/api/ledger/receipts", "summary": "Inspect hash-chained rewrite receipts and integrity"},
@@ -79,6 +89,15 @@ class GraphiteQueryApp:
                     "receipts": [r.to_dict() for r in receipts],
                 }
 
+            if upper_method == "GET" and path == "/api/canary/report":
+                release_id = query_params.get("release_id", [None])[0]
+                if not release_id:
+                    return HTTPStatus.BAD_REQUEST, {
+                        "error": "release_id query parameter is required",
+                        "code": "INVALID_PAYLOAD",
+                    }
+                return HTTPStatus.OK, self.pipeline.canary_release_report(release_id)
+
             if upper_method == "POST":
                 body = self._require_dict(payload)
                 if path == "/api/query/rewrite":
@@ -96,6 +115,7 @@ class GraphiteQueryApp:
                         query_id=str(body["query_id"]) if body.get("query_id") else None,
                         raw_logits=body.get("raw_logits"),
                         timestamp_utc=str(body.get("timestamp_utc", "2026-12-10T08:30:00Z")),
+                        release_id=str(body["release_id"]) if body.get("release_id") else None,
                     )
                     return HTTPStatus.OK, res
 
@@ -123,6 +143,18 @@ class GraphiteQueryApp:
                 if path == "/api/editions/rollback":
                     return self._handle_rollback(body)
 
+                if path == "/api/canary/release":
+                    return self._handle_canary_release(body)
+
+                if path == "/api/canary/arbitrate":
+                    return self._handle_canary_arbitrate(body)
+
+                if path == "/api/canary/annotation":
+                    return self._handle_canary_annotation(body)
+
+                if path == "/api/canary/rollback":
+                    return self._handle_canary_rollback(body)
+
                 if path == "/api/eval/probe":
                     records = body.get("records")
                     k = body.get("k", 5)
@@ -140,6 +172,8 @@ class GraphiteQueryApp:
             }
         except StaleEditionError as exc:
             return HTTPStatus.CONFLICT, {"error": str(exc), "code": exc.code}
+        except CanaryArbitrationError as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc), "code": exc.code}
         except (ValueError, TypeError) as exc:
             return HTTPStatus.BAD_REQUEST, {
                 "error": str(exc),
@@ -206,6 +240,86 @@ class GraphiteQueryApp:
             expected_version=expected_ver,
         )
         return HTTPStatus.OK, {"active_state": state.to_dict(), "broadcast": bcast.to_dict()}
+
+    def _handle_canary_release(self, body: dict[str, Any]) -> tuple[int, dict[str, object]]:
+        release_id = body.get("release_id")
+        stable_id = body.get("stable_edition_id")
+        canary_id = body.get("canary_edition_id")
+        if not all(isinstance(v, str) and v for v in (release_id, stable_id, canary_id)):
+            return HTTPStatus.BAD_REQUEST, {
+                "error": "canary release requires release_id, stable_edition_id, canary_edition_id (str)",
+                "code": "INVALID_PAYLOAD",
+            }
+        result = self.pipeline.open_canary_release(
+            release_id=release_id,
+            stable_edition_id=stable_id,
+            canary_edition_id=canary_id,
+        )
+        return HTTPStatus.OK, result
+
+    def _handle_canary_arbitrate(self, body: dict[str, Any]) -> tuple[int, dict[str, object]]:
+        release_id = body.get("release_id")
+        raw_probes = body.get("probes")
+        if not isinstance(release_id, str) or not isinstance(raw_probes, list) or not raw_probes:
+            return HTTPStatus.BAD_REQUEST, {
+                "error": "arbitrate requires release_id (str) and a non-empty probes list",
+                "code": "INVALID_PAYLOAD",
+            }
+        probes: list[QueryProbe] = []
+        for item in raw_probes:
+            if not isinstance(item, dict) or not isinstance(item.get("query_id"), str):
+                return HTTPStatus.BAD_REQUEST, {
+                    "error": "each probe needs a string query_id",
+                    "code": "INVALID_PAYLOAD",
+                }
+            tested = item.get("tested_process_modes") or [item.get("process_mode", "MIRROR_EDM")]
+            probes.append(
+                QueryProbe(
+                    query_id=str(item["query_id"]),
+                    routing_key=str(item.get("routing_key", f"rk-{item['query_id']}")),
+                    process_mode=str(item.get("process_mode", "MIRROR_EDM")),
+                    raw_query=str(item.get("raw_query", "")),
+                    spec_text=str(item.get("spec_text", "")),
+                    raw_logits=item.get("raw_logits"),
+                    tested_process_modes=tuple(str(m) for m in tested),
+                    timestamp_utc=str(item.get("timestamp_utc", "2026-12-16T08:30:00Z")),
+                )
+            )
+        report = self.pipeline.arbitrate_canary_batch(release_id=release_id, probes=probes)
+        return HTTPStatus.OK, report
+
+    def _handle_canary_annotation(self, body: dict[str, Any]) -> tuple[int, dict[str, object]]:
+        release_id = body.get("release_id")
+        ann = body.get("annotation")
+        if not isinstance(release_id, str) or not isinstance(ann, dict):
+            return HTTPStatus.BAD_REQUEST, {
+                "error": "annotation requires release_id (str) and annotation object",
+                "code": "INVALID_PAYLOAD",
+            }
+        if not isinstance(ann.get("annotation_id"), str) or not isinstance(ann.get("query_id"), str):
+            return HTTPStatus.BAD_REQUEST, {
+                "error": "annotation requires annotation_id and query_id strings",
+                "code": "INVALID_PAYLOAD",
+            }
+        sample = AnnotationSample(
+            annotation_id=str(ann["annotation_id"]),
+            query_id=str(ann["query_id"]),
+            expected_grade=ann.get("expected_grade"),
+            verdict=str(ann.get("verdict", "")),
+            arrived_at_utc=str(ann.get("arrived_at_utc", "2026-12-16T08:30:00Z")),
+        )
+        decision = self.pipeline.submit_canary_annotation(release_id=release_id, annotation=sample)
+        return HTTPStatus.OK, decision
+
+    def _handle_canary_rollback(self, body: dict[str, Any]) -> tuple[int, dict[str, object]]:
+        release_id = body.get("release_id")
+        if not isinstance(release_id, str):
+            return HTTPStatus.BAD_REQUEST, {
+                "error": "canary rollback requires release_id (str)",
+                "code": "INVALID_PAYLOAD",
+            }
+        result = self.pipeline.rollback_canary_release(release_id)
+        return HTTPStatus.OK, result
 
 
 def make_handler(app: GraphiteQueryApp) -> type[BaseHTTPRequestHandler]:

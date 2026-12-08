@@ -12,7 +12,8 @@
 - **粗晶放电错代拦截与半开时效窗 (`discharge_compat_gate`)**：拦截镜面放电（`MIRROR_EDM`）与精加工（`FINE_FINISHING`）场景中误代入的粗晶/中晶石墨牌号，校验 UTC 半开有效窗 `[start_utc, end_utc)` 与窗口重叠冲突，并输出拦截单。
 - **极端对数概率平移稳定化与 OOD 拒识 (`electrode_logit_cal`)**：采用极值平移 LogSumExp 与 Softmax 处理 `±500` 极端 Logits（对比 50 位 `Decimal` 基线验证），结合温度缩放校准降低 ECE，并以 Helmholtz 自由能阈值拒绝分布外噪声检索词。
 - **SQLite WAL 乐观锁词典库与级联失效 (`graphite_dict_vault`)**：基于 `BEGIN IMMEDIATE` 事务与单调 `version_seq` 乐观锁实现词典发布、灰度路由（SHA-256 确定性分桶）与回滚，版本切换时向 `graphite_alias_dag`、`discharge_compat_gate`、`edm_rewrite_ledger` 广播 `config_hash` 缓存失效通知。
-- **防篡改哈希链台账与原子导出 (`edm_rewrite_ledger`)**：以 `prev_hash -> entry_hash` SHA-256 哈希链持久化每次改写凭证，支持全链验真与临时文件 + `fsync` + `os.replace` 原子 JSON 导出。
+- **防篡改哈希链台账与原子导出 (`edm_rewrite_ledger`)**：以 `prev_hash -> entry_hash` SHA-256 哈希链持久化每次改写凭证，支持全链验真与临时文件 + `fsync` + `os.replace` 原子 JSON 导出；`idempotent=True` 时按 `query_id` 复用原回执，重试不重复记账。
+- **灰度发布仲裁与晚到标注回退 (`canary_release_arbiter`)**：同批查询分别在旧版与新版各跑一次真实推荐链，按 `top_grade` 是否一致逐查询判定 `ELIGIBLE`（可切新版）或 `HELD_ON_STABLE`（沿用旧版）；共享别名边增删/改权命中未测工序时强制留旧。晚到 `FAIL` 标注把已放行查询吊销为 `REVOKED` 并路由回旧版；发布回滚后迟到的 `PASS` 不能重开已撤版次；发布按 `release_id` 幂等，重试沿用原回执、台账不重复。
 - **空集安全离线评测探针 (`electrode_eval_probe`)**：计算 `MRR`、`NDCG@k`、`Recall@k`、`Precision@k`，安全隔离 `EMPTY_RELEVANT_SET`、`EMPTY_PREDICTIONS` 与 `ALL_NEGATIVE_BUCKET` 退化分桶。
 
 ## 快速运行

@@ -8,6 +8,14 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from graphite_elec_query.canary_release_arbiter import (
+    AnnotationSample,
+    CanaryArbitrationError,
+    CanaryReleaseArbiterService,
+    EditionRecommendation,
+    ELIGIBLE,
+    QueryProbe,
+)
 from graphite_elec_query.discharge_compat_gate import (
     DischargeCompatGateService,
     EdmProcessMode,
@@ -69,6 +77,7 @@ class GraphiteQueryPipeline:
             compat_gate=self.compat_gate,
             rewrite_ledger=self.ledger,
         )
+        self.arbiter = CanaryReleaseArbiterService(self.db)
         self.eval_probe = ElectrodeEvalProbeService()
         self.vault.seed_if_empty(self.seed_data)
 
@@ -120,23 +129,21 @@ class GraphiteQueryPipeline:
         ]
         return specs, priorities, edges
 
-    def rewrite_query(
+    def _evaluate_edition(
         self,
-        raw_query: str,
+        edition,
         *,
-        process_mode: str = "MIRROR_EDM",
-        spec_text: str = "",
-        routing_key: str = "workshop-default",
-        query_id: str | None = None,
-        raw_logits: dict[str, float] | None = None,
-        timestamp_utc: str = "2026-12-10T08:30:00Z",
+        raw_query: str,
+        process_mode: str,
+        spec_text: str,
+        raw_logits: dict[str, float] | None,
+        timestamp_utc: str,
     ) -> dict[str, object]:
-        qid = query_id or f"q-{uuid.uuid4().hex[:10]}"
-        route = self.vault.route_request(routing_key)
-        edition = self.vault.get_edition(route.selected_edition_id)
-        if edition is None:
-            raise RuntimeError(f"Selected edition missing: {route.selected_edition_id}")
+        """Run lex -> alias DAG -> compat gate -> calibration against one specific edition.
 
+        Shared by the live rewrite path and the canary arbiter's dual-edition comparison so
+        both lanes evaluate the exact same recommendation chain.
+        """
         grade_specs, priorities, edges = self._edition_lookups(edition.grades, edition.alias_edges)
         lexed = self.lexer.lex(raw_query)
         norm_spec = self.spec_norm.normalize_text(spec_text or lexed.normalized_text)
@@ -149,7 +156,6 @@ class GraphiteQueryPipeline:
             config_hash=edition.config_hash,
         )
 
-        # Merge canonical rewrite targets with explicitly scored grades for compatibility gating
         candidates: list[str] = list(tree.canonical_grades)
         if raw_logits:
             for g in raw_logits:
@@ -170,7 +176,6 @@ class GraphiteQueryPipeline:
             windows=[ed_window],
         )
 
-        # Build logit map restricted to compat-allowed grades (or explicit OOD raw logits)
         if raw_logits is not None:
             eligible_logits = {
                 g: float(v) for g, v in raw_logits.items() if g in gate_res.allowed_grades
@@ -203,9 +208,97 @@ class GraphiteQueryPipeline:
                 "reason_codes": ["NO_COMPATIBLE_GRADE_CANDIDATES"],
             }
 
+        return {
+            "lexed": lexed,
+            "normalized_spec": norm_spec,
+            "rewrite_tree": tree,
+            "compat_gate": gate_res,
+            "blocked_logit_grades": blocked_from_logits,
+            "calibration": cal_dict,
+        }
+
+    def recommend_for_edition(self, edition_id: str, probe: QueryProbe) -> EditionRecommendation:
+        """Produce an EditionRecommendation for an arbitrary edition (arbiter runner)."""
+        edition = self.vault.get_edition(edition_id)
+        if edition is None:
+            raise RuntimeError(f"Arbitration edition missing: {edition_id}")
+        outcome = self._evaluate_edition(
+            edition,
+            raw_query=probe.raw_query,
+            process_mode=probe.process_mode,
+            spec_text=probe.spec_text,
+            raw_logits=dict(probe.raw_logits) if probe.raw_logits else None,
+            timestamp_utc=probe.timestamp_utc,
+        )
+        gate_res = outcome["compat_gate"]
+        cal_dict = outcome["calibration"]
+        tree = outcome["rewrite_tree"]
+        return EditionRecommendation(
+            edition_id=edition.edition_id,
+            config_hash=edition.config_hash,
+            top_grade=cal_dict["top_grade"],
+            canonical_grades=tuple(tree.canonical_grades),
+            allowed_grades=tuple(gate_res.allowed_grades),
+            blocked_grades=tuple(t.candidate_grade for t in gate_res.block_tickets if not t.allowed),
+            calibration_action=str(cal_dict["action"]),
+        )
+
+    def rewrite_query(
+        self,
+        raw_query: str,
+        *,
+        process_mode: str = "MIRROR_EDM",
+        spec_text: str = "",
+        routing_key: str = "workshop-default",
+        query_id: str | None = None,
+        raw_logits: dict[str, float] | None = None,
+        timestamp_utc: str = "2026-12-10T08:30:00Z",
+        release_id: str | None = None,
+    ) -> dict[str, object]:
+        qid = query_id or f"q-{uuid.uuid4().hex[:10]}"
+        route = self.vault.route_request(routing_key)
+
+        # A canary arbitration scope may force this query back onto the stable edition even when
+        # its SHA-256 bucket would otherwise land in the canary lane.
+        arbitration_override: dict[str, object] | None = None
+        if release_id is not None:
+            decision = self.arbiter.get_decision(release_id, qid)
+            if decision is not None and decision.decision != ELIGIBLE:
+                forced = self.vault.get_edition(decision.stable_edition_id)
+                if forced is not None:
+                    route = type(route)(
+                        routing_key=route.routing_key,
+                        bucket_0_to_99=route.bucket_0_to_99,
+                        selected_edition_id=forced.edition_id,
+                        selected_config_hash=forced.config_hash,
+                        route_lane="ARBITRATED_STABLE",
+                    )
+                    arbitration_override = {
+                        "release_id": release_id,
+                        "decision": decision.decision,
+                        "reason_code": decision.reason_code,
+                        "forced_edition_id": forced.edition_id,
+                    }
+
+        edition = self.vault.get_edition(route.selected_edition_id)
+        if edition is None:
+            raise RuntimeError(f"Selected edition missing: {route.selected_edition_id}")
+
+        outcome = self._evaluate_edition(
+            edition,
+            raw_query=raw_query,
+            process_mode=process_mode,
+            spec_text=spec_text,
+            raw_logits=raw_logits,
+            timestamp_utc=timestamp_utc,
+        )
+        cal_dict = outcome["calibration"]
+        gate_res = outcome["compat_gate"]
+        tree = outcome["rewrite_tree"]
+
         receipt_payload = {
             "process_mode": process_mode,
-            "normalized_query": lexed.normalized_text,
+            "normalized_query": outcome["lexed"].normalized_text,
             "canonical_grades": list(tree.canonical_grades),
             "allowed_grades": list(gate_res.allowed_grades),
             "blocked_grades": [t.candidate_grade for t in gate_res.block_tickets if not t.allowed],
@@ -220,17 +313,20 @@ class GraphiteQueryPipeline:
             payload=receipt_payload,
         )
 
-        return {
+        result = {
             "query_id": qid,
             "route_decision": route.to_dict(),
-            "lexed": lexed.to_dict(),
-            "normalized_spec": norm_spec.to_dict(),
+            "lexed": outcome["lexed"].to_dict(),
+            "normalized_spec": outcome["normalized_spec"].to_dict(),
             "rewrite_tree": tree.to_dict(),
             "compat_gate": gate_res.to_dict(),
-            "blocked_logit_grades": blocked_from_logits,
+            "blocked_logit_grades": outcome["blocked_logit_grades"],
             "calibration": cal_dict,
             "ledger_receipt": receipt.to_dict(),
         }
+        if arbitration_override is not None:
+            result["arbitration_override"] = arbitration_override
+        return result
 
     def check_compat(
         self,
@@ -259,6 +355,80 @@ class GraphiteQueryPipeline:
             windows=[ed_window],
         )
         return res.to_dict()
+
+    # ---------------------------------------------------------- canary release arbitration
+
+    def open_canary_release(
+        self,
+        *,
+        release_id: str,
+        stable_edition_id: str,
+        canary_edition_id: str,
+    ) -> dict[str, object]:
+        """Open (or idempotently re-fetch) a canary release scope and return its receipt."""
+        scope, created = self.arbiter.create_or_get_release(
+            release_id=release_id,
+            stable_edition_id=stable_edition_id,
+            canary_edition_id=canary_edition_id,
+        )
+        receipt = self.arbiter.get_release_receipt(release_id)
+        return {
+            "created": created,
+            "scope": scope.to_dict(),
+            "receipt": receipt,
+            "receipt_count": self.arbiter.count_release_receipts(release_id),
+        }
+
+    def arbitrate_canary_batch(
+        self,
+        *,
+        release_id: str,
+        probes: list[QueryProbe],
+    ) -> dict[str, object]:
+        """Run the same probe batch through both editions' real recommendation chains."""
+        scope = self.arbiter.get_release(release_id)
+        if scope is None:
+            raise CanaryArbitrationError(
+                "ERR_RELEASE_NOT_FOUND",
+                f"Release scope not found: {release_id}",
+            )
+        stable = self.vault.get_edition(scope.stable_edition_id)
+        canary = self.vault.get_edition(scope.canary_edition_id)
+        if stable is None or canary is None:
+            raise CanaryArbitrationError(
+                "ERR_EDITION_NOT_FOUND",
+                "Both stable and canary editions must exist in the vault",
+            )
+        report = self.arbiter.arbitrate_batch(
+            release_id=release_id,
+            probes=probes,
+            runner=self.recommend_for_edition,
+            stable_edges=stable.alias_edges,
+            canary_edges=canary.alias_edges,
+        )
+        return report.to_dict()
+
+    def submit_canary_annotation(
+        self,
+        *,
+        release_id: str,
+        annotation: AnnotationSample,
+    ) -> dict[str, object]:
+        decision = self.arbiter.apply_annotation_for_release(release_id, annotation)
+        return decision.to_dict()
+
+    def rollback_canary_release(self, release_id: str) -> dict[str, object]:
+        """Withdraw a canary release; late PASS annotations can no longer reopen its edition."""
+        scope = self.arbiter.mark_release_rolled_back(release_id)
+        report = self.arbiter.build_report(release_id)
+        return {
+            "scope": scope.to_dict(),
+            "revoked_query_ids": list(report.revoked_query_ids),
+            "routing_overrides": [o.to_dict() for o in self.arbiter.routing_overrides(release_id)],
+        }
+
+    def canary_release_report(self, release_id: str) -> dict[str, object]:
+        return self.arbiter.build_report(release_id).to_dict()
 
     def run_demo(self, sample_path: str | Path | None = None) -> dict[str, object]:
         path = Path(sample_path or (self.sample_dir / "edm_workshop_queries.json"))

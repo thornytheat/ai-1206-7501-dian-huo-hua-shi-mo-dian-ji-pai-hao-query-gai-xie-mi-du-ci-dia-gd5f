@@ -106,6 +106,16 @@ class EdmRewriteLedgerService:
     def cache_size(self) -> int:
         return len(self._cache)
 
+    def find_receipt_by_query(self, query_id: str) -> LedgerReceipt | None:
+        """Return the existing receipt for a query_id, enabling idempotent publish retries."""
+        row = self.db.fetch_one(
+            "SELECT * FROM rewrite_receipts WHERE query_id = ? ORDER BY seq_no ASC LIMIT 1",
+            (query_id,),
+        )
+        if row is None:
+            return None
+        return self._row_to_receipt(row)
+
     def append_receipt(
         self,
         *,
@@ -115,8 +125,17 @@ class EdmRewriteLedgerService:
         route_bucket: str,
         payload: dict[str, object],
         created_at_utc: str | None = None,
+        idempotent: bool = False,
     ) -> LedgerReceipt:
-        """Append a tamper-evident receipt inside a BEGIN IMMEDIATE WAL transaction."""
+        """Append a tamper-evident receipt inside a BEGIN IMMEDIATE WAL transaction.
+
+        When ``idempotent`` is True, a retry carrying an already-recorded query_id returns the
+        original receipt instead of appending a duplicate ledger entry.
+        """
+        if idempotent:
+            existing = self.find_receipt_by_query(query_id)
+            if existing is not None:
+                return existing
         ts = created_at_utc or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         receipt_id = f"rcpt-{uuid.uuid4().hex[:16]}"
         payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True)

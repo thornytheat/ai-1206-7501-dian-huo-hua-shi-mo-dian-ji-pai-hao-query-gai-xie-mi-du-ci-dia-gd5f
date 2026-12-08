@@ -67,6 +67,53 @@ CREATE TABLE IF NOT EXISTS rewrite_receipts (
     payload_json TEXT NOT NULL,
     created_at_utc TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS canary_release_scopes (
+    release_id TEXT PRIMARY KEY,
+    stable_edition_id TEXT NOT NULL,
+    canary_edition_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    annotation_seq INTEGER NOT NULL DEFAULT 0,
+    receipt_id TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL,
+    updated_at_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS canary_query_decisions (
+    release_id TEXT NOT NULL,
+    query_id TEXT NOT NULL,
+    routing_key TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    reason_code TEXT NOT NULL,
+    stable_edition_id TEXT NOT NULL,
+    canary_edition_id TEXT NOT NULL,
+    stable_top_grade TEXT,
+    canary_top_grade TEXT,
+    stable_reco_json TEXT NOT NULL,
+    canary_reco_json TEXT NOT NULL,
+    changed_alias_signals_json TEXT NOT NULL,
+    annotation_seq INTEGER NOT NULL DEFAULT 0,
+    updated_at_utc TEXT NOT NULL,
+    PRIMARY KEY (release_id, query_id)
+);
+
+CREATE TABLE IF NOT EXISTS canary_annotation_events (
+    annotation_id TEXT PRIMARY KEY,
+    release_id TEXT NOT NULL,
+    query_id TEXT NOT NULL,
+    expected_grade TEXT,
+    verdict TEXT NOT NULL,
+    arrived_at_utc TEXT NOT NULL,
+    applied INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS canary_release_receipts (
+    release_id TEXT PRIMARY KEY,
+    receipt_id TEXT UNIQUE NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL
+);
 """
 
 

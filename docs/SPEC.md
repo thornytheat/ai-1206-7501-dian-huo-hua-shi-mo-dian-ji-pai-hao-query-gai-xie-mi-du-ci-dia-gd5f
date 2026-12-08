@@ -47,6 +47,14 @@
 - **哈希链不变量**：首条记录 `prev_hash = "0" * 64`，第 $n$ 条记录满足 `prev_hash[n] == entry_hash[n-1]`。
 - **只读路径降级**：若目标 SQLite 文件父路径不可写（例如父路径为普通文件），`WalVaultDB(..., fallback_to_memory=True)` 自动降级为 `:memory:` 模式并标注 `VAULT_STORAGE_UNWRITABLE`。
 
+### 3.1 灰度发布仲裁状态机 (`canary_release_arbiter`)
+- **发布状态**：`OPEN -> FINALIZED | ROLLED_BACK`；`ROLLED_BACK` 为吸收态，迟到的 `PASS` 标注不得将其重开。
+- **查询决策状态**：`ELIGIBLE`（两版实际推荐 `top_grade` 一致且非空，可切新版）、`HELD_ON_STABLE`（推荐分叉 `RECOMMENDATION_DIVERGENCE`，或共享别名边增删/改权命中查询词且当前工序不在 `tested_process_modes` 内 `SHARED_ALIAS_UNTESTED`，沿用旧版）、`REVOKED`（原 `ELIGIBLE` 被迟到 `FAIL` 标注推翻 `LATE_ANNOTATION_OVERTURN`，或随回滚吊销 `ROLLBACK_PREVENTS_REOPEN`）。
+- **同批双版比对**：每个 `QueryProbe` 必须分别在 `stable_edition_id` 与 `canary_edition_id` 上经同一条 `lex -> alias DAG -> compat gate -> calibration` 链各产出一个 `EditionRecommendation`，禁止只跑单版推断另一版。
+- **决策单调性**：`ELIGIBLE -> REVOKED` 只能收紧；开放发布内迟到 `PASS` 不撤销已生效的 `REVOKED`。
+- **发布幂等**：`canary_release_scopes.release_id` 唯一；重复创建返回原作用域与原 `receipt_id`，`canary_release_receipts` 行数恒为 1。查询台账 `append_receipt(idempotent=True)` 命中相同 `query_id` 时返回原凭证且不追加哈希链记录。
+- **路由覆盖**：非 `ELIGIBLE` 决策生成 `RoutingOverride(forced_edition_id=stable_edition_id)`，在线改写时把车道改写为 `ARBITRATED_STABLE`，优先级高于 SHA-256 分桶。
+
 ## 4. HTTP JSON 接口清单
 - `GET /healthz`：健康状态、当前激活词典与存储模式。
 - `GET /routes`：接口路由清单。
@@ -54,7 +62,12 @@
 - `POST /api/editions/publish`：带 `expected_version` 发布新词典版本。
 - `POST /api/editions/canary`：配置确定性 SHA-256 灰度比例。
 - `POST /api/editions/rollback`：带 `expected_version` 回滚至指定版本。
-- `POST /api/query/rewrite`：执行全链路查询改写、粗晶错代拦截、校准与台账落盘。
+- `POST /api/canary/release`：幂等创建灰度发布作用域（重试沿用原回执）。
+- `POST /api/canary/arbitrate`：同批查询在新旧两版跑实际推荐并产出逐查询切流/留旧判定。
+- `POST /api/canary/annotation`：提交晚到标注样本，可把 `ELIGIBLE` 吊销为 `REVOKED`。
+- `POST /api/canary/rollback`：撤销灰度发布，迟到 `PASS` 不得重开。
+- `GET /api/canary/report?release_id=`：查看发布作用域、逐查询决策与聚合计数。
+- `POST /api/query/rewrite`：执行全链路查询改写、粗晶错代拦截、校准与台账落盘（可选 `release_id` 触发仲裁路由覆盖）。
 - `POST /api/compat/check`：单独执行工艺模式物理兼容性核验。
 - `GET /api/ledger/receipts`：拉取哈希链台账与验真结果。
 - `POST /api/eval/probe`：运行离线 MRR / NDCG@k / Recall@k 评测探针。
