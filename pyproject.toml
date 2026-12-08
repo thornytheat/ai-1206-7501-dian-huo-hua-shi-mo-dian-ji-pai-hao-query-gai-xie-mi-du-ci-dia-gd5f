@@ -1,0 +1,15 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "graphite-elec-query"
+version = "0.1.0"
+description = "EDM isostatic graphite electrode grade query rewriter, coarse-grain block gate, and edition vault"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

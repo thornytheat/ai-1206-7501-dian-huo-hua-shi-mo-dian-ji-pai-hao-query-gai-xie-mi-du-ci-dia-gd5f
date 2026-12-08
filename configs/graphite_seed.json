@@ -1,0 +1,142 @@
+{
+  "edition_id": "ed-20261201-v1",
+  "version_seq": 1,
+  "effective_start_utc": "2026-12-01T00:00:00Z",
+  "effective_end_utc": "2027-06-01T00:00:00Z",
+  "grades": [
+    {
+      "grade_code": "POCO-EDM-3",
+      "manufacturer": "Entegris-POCO",
+      "grain_size_um": 3.0,
+      "bulk_density_g_cm3": 1.81,
+      "resistivity_uohm_m": 14.5,
+      "shore_hsd": 73.0,
+      "priority": 100
+    },
+    {
+      "grade_code": "ISO-63",
+      "manufacturer": "ToyoTanso",
+      "grain_size_um": 3.5,
+      "bulk_density_g_cm3": 1.82,
+      "resistivity_uohm_m": 15.0,
+      "shore_hsd": 78.0,
+      "priority": 98
+    },
+    {
+      "grade_code": "TTK-4",
+      "manufacturer": "ToyoTanso",
+      "grain_size_um": 4.0,
+      "bulk_density_g_cm3": 1.78,
+      "resistivity_uohm_m": 13.5,
+      "shore_hsd": 65.0,
+      "priority": 95
+    },
+    {
+      "grade_code": "S180",
+      "manufacturer": "SGL-Carbon",
+      "grain_size_um": 3.0,
+      "bulk_density_g_cm3": 1.88,
+      "resistivity_uohm_m": 13.0,
+      "shore_hsd": 75.0,
+      "priority": 96
+    },
+    {
+      "grade_code": "HK-6",
+      "manufacturer": "TokaiCarbon",
+      "grain_size_um": 6.0,
+      "bulk_density_g_cm3": 1.80,
+      "resistivity_uohm_m": 12.5,
+      "shore_hsd": 62.0,
+      "priority": 88
+    },
+    {
+      "grade_code": "ISEM-8",
+      "manufacturer": "ToyoTanso",
+      "grain_size_um": 7.0,
+      "bulk_density_g_cm3": 1.85,
+      "resistivity_uohm_m": 10.5,
+      "shore_hsd": 60.0,
+      "priority": 85
+    },
+    {
+      "grade_code": "R8550",
+      "manufacturer": "SGL-Carbon",
+      "grain_size_um": 8.0,
+      "bulk_density_g_cm3": 1.83,
+      "resistivity_uohm_m": 11.5,
+      "shore_hsd": 58.0,
+      "priority": 82
+    },
+    {
+      "grade_code": "IG-11",
+      "manufacturer": "ToyoTanso",
+      "grain_size_um": 10.0,
+      "bulk_density_g_cm3": 1.77,
+      "resistivity_uohm_m": 11.0,
+      "shore_hsd": 55.0,
+      "priority": 75
+    },
+    {
+      "grade_code": "EDM-200",
+      "manufacturer": "Entegris-POCO",
+      "grain_size_um": 10.5,
+      "bulk_density_g_cm3": 1.78,
+      "resistivity_uohm_m": 14.8,
+      "shore_hsd": 70.0,
+      "priority": 72
+    },
+    {
+      "grade_code": "G347",
+      "manufacturer": "TokaiCarbon",
+      "grain_size_um": 18.0,
+      "bulk_density_g_cm3": 1.80,
+      "resistivity_uohm_m": 9.8,
+      "shore_hsd": 49.0,
+      "priority": 60
+    },
+    {
+      "grade_code": "IG-43",
+      "manufacturer": "ToyoTanso",
+      "grain_size_um": 22.0,
+      "bulk_density_g_cm3": 1.74,
+      "resistivity_uohm_m": 9.2,
+      "shore_hsd": 45.0,
+      "priority": 55
+    },
+    {
+      "grade_code": "R8340",
+      "manufacturer": "SGL-Carbon",
+      "grain_size_um": 25.0,
+      "bulk_density_g_cm3": 1.73,
+      "resistivity_uohm_m": 8.8,
+      "shore_hsd": 42.0,
+      "priority": 50
+    }
+  ],
+  "alias_edges": [
+    {"source": "EDM-3", "target": "POCO-EDM-3", "weight": 0.96, "relation": "EQUIV_GRADE"},
+    {"source": "波科3号", "target": "POCO-EDM-3", "weight": 0.94, "relation": "WORKSHOP_SLANG"},
+    {"source": "镜面神料", "target": "POCO-EDM-3", "weight": 0.89, "relation": "WORKSHOP_SLANG"},
+    {"source": "POCO-EDM-3", "target": "EDM-3", "weight": 0.91, "relation": "BACK_ALIAS"},
+    {"source": "东洋ISO63", "target": "ISO-63", "weight": 0.97, "relation": "EQUIV_GRADE"},
+    {"source": "ISO63", "target": "ISO-63", "weight": 0.95, "relation": "SHORT_CODE"},
+    {"source": "TOKAI-HK3", "target": "ISO-63", "weight": 0.88, "relation": "CROSS_BRAND"},
+    {"source": "ISO-63", "target": "TOKAI-HK3", "weight": 0.84, "relation": "CROSS_BRAND"},
+    {"source": "东洋TTK4", "target": "TTK-4", "weight": 0.96, "relation": "EQUIV_GRADE"},
+    {"source": "TTK4", "target": "TTK-4", "weight": 0.95, "relation": "SHORT_CODE"},
+    {"source": "TTK-4", "target": "TTK-4", "weight": 1.0, "relation": "SELF_ALIAS"},
+    {"source": "TTK-4", "target": "ISO-63", "weight": 0.85, "relation": "FINE_SUB"},
+    {"source": "R8710", "target": "S180", "weight": 0.93, "relation": "EQUIV_GRADE"},
+    {"source": "S180", "target": "R8710", "weight": 0.90, "relation": "EQUIV_GRADE"},
+    {"source": "西格里S180", "target": "S180", "weight": 0.95, "relation": "WORKSHOP_SLANG"},
+    {"source": "东海HK6", "target": "HK-6", "weight": 0.95, "relation": "EQUIV_GRADE"},
+    {"source": "HK-6", "target": "ISEM-8", "weight": 0.80, "relation": "TIER_NEIGHBOR"},
+    {"source": "ISEM-8", "target": "R8550", "weight": 0.78, "relation": "TIER_NEIGHBOR"},
+    {"source": "东洋IG11", "target": "IG-11", "weight": 0.95, "relation": "EQUIV_GRADE"},
+    {"source": "东海G347", "target": "G347", "weight": 0.96, "relation": "EQUIV_GRADE"},
+    {"source": "粗晶开粗料", "target": "G347", "weight": 0.91, "relation": "WORKSHOP_SLANG"},
+    {"source": "大粗粒电极", "target": "IG-43", "weight": 0.90, "relation": "WORKSHOP_SLANG"},
+    {"source": "TTK-4", "target": "G347", "weight": 0.62, "relation": "DIRTY_CROSS_TIER"},
+    {"source": "ISO-63", "target": "IG-43", "weight": 0.58, "relation": "DIRTY_CROSS_TIER"}
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "bench_name": "edm_graphite_offline_eval_v1",
+  "k": 5,
+  "records": [
+    {
+      "query_id": "eval-hit-top1",
+      "relevant_grades": ["POCO-EDM-3", "ISO-63"],
+      "predicted_grades": ["POCO-EDM-3", "TTK-4", "ISO-63"]
+    },
+    {
+      "query_id": "eval-hit-rank3",
+      "relevant_grades": ["S180"],
+      "predicted_grades": ["ISO-63", "TTK-4", "S180", "HK-6"]
+    },
+    {
+      "query_id": "eval-empty-relevant",
+      "relevant_grades": [],
+      "predicted_grades": ["POCO-EDM-3", "ISO-63"]
+    },
+    {
+      "query_id": "eval-empty-predictions",
+      "relevant_grades": ["TTK-4"],
+      "predicted_grades": []
+    }
+  ],
+  "all_negative_slice": [
+    {
+      "query_id": "neg-only-01",
+      "relevant_grades": [],
+      "predicted_grades": ["G347", "IG-43"]
+    },
+    {
+      "query_id": "neg-only-02",
+      "relevant_grades": [],
+      "predicted_grades": []
+    }
+  ]
+}

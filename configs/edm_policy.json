@@ -1,0 +1,42 @@
+{
+  "policy_version": "2026.12.01",
+  "beam_width": 6,
+  "max_rewrite_depth": 4,
+  "length_norm_alpha": 0.65,
+  "repeat_ngram_size": 2,
+  "calibration": {
+    "default_temperature": 1.35,
+    "ood_energy_threshold": -2.0,
+    "min_calibrated_confidence": 0.35
+  },
+  "process_limits": {
+    "MIRROR_EDM": {
+      "max_grain_um": 5.0,
+      "min_density_g_cm3": 1.78,
+      "max_resistivity_uohm_m": 16.5,
+      "min_shore_hsd": 64.0,
+      "forbidden_tiers": ["MEDIUM", "COARSE"]
+    },
+    "FINE_FINISHING": {
+      "max_grain_um": 9.0,
+      "min_density_g_cm3": 1.76,
+      "max_resistivity_uohm_m": 16.0,
+      "min_shore_hsd": 55.0,
+      "forbidden_tiers": ["COARSE"]
+    },
+    "SEMI_FINISH": {
+      "max_grain_um": 14.0,
+      "min_density_g_cm3": 1.74,
+      "max_resistivity_uohm_m": 15.5,
+      "min_shore_hsd": 50.0,
+      "forbidden_tiers": ["COARSE"]
+    },
+    "ROUGHING": {
+      "max_grain_um": 35.0,
+      "min_density_g_cm3": 1.68,
+      "max_resistivity_uohm_m": 18.0,
+      "min_shore_hsd": 38.0,
+      "forbidden_tiers": []
+    }
+  }
+}

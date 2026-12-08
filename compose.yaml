@@ -1,0 +1,18 @@
+services:
+  graphite-elec-query:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "20001:8000"
+    environment:
+      EDM_VAULT_DB: /tmp/graphite_vault.sqlite
+      EDM_CONFIG_DIR: /app/configs
+      EDM_HOST: 0.0.0.0
+      EDM_PORT: 8000
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

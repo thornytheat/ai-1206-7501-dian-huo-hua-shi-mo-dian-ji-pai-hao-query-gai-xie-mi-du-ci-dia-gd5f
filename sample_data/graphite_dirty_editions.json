@@ -1,0 +1,63 @@
+{
+  "editions": [
+    {
+      "edition_id": "ed-20261202-v2",
+      "expected_version": 1,
+      "effective_start_utc": "2026-12-15T00:00:00+08:00",
+      "effective_end_utc": "2027-07-01T00:00:00Z",
+      "notes": "Updated resistivity ceiling and added R8710 mirror alias refinement",
+      "grades": [
+        {
+          "grade_code": "POCO-EDM-3",
+          "manufacturer": "Entegris-POCO",
+          "grain_size_um": 3.0,
+          "bulk_density_g_cm3": 1.81,
+          "resistivity_uohm_m": 14.2,
+          "shore_hsd": 74.0,
+          "priority": 100
+        },
+        {
+          "grade_code": "ISO-63",
+          "manufacturer": "ToyoTanso",
+          "grain_size_um": 3.5,
+          "bulk_density_g_cm3": 1.82,
+          "resistivity_uohm_m": 14.8,
+          "shore_hsd": 78.0,
+          "priority": 98
+        },
+        {
+          "grade_code": "TTK-4",
+          "manufacturer": "ToyoTanso",
+          "grain_size_um": 4.0,
+          "bulk_density_g_cm3": 1.79,
+          "resistivity_uohm_m": 13.2,
+          "shore_hsd": 66.0,
+          "priority": 96
+        },
+        {
+          "grade_code": "G347",
+          "manufacturer": "TokaiCarbon",
+          "grain_size_um": 18.0,
+          "bulk_density_g_cm3": 1.80,
+          "resistivity_uohm_m": 9.8,
+          "shore_hsd": 49.0,
+          "priority": 60
+        }
+      ],
+      "alias_edges": [
+        {"source": "EDM-3", "target": "POCO-EDM-3", "weight": 0.98, "relation": "EQUIV_GRADE"},
+        {"source": "东洋TTK4", "target": "TTK-4", "weight": 0.97, "relation": "EQUIV_GRADE"},
+        {"source": "TTK-4", "target": "ISO-63", "weight": 0.87, "relation": "FINE_SUB"}
+      ]
+    },
+    {
+      "edition_id": "ed-dirty-overlap-bad",
+      "expected_version": 99,
+      "effective_start_utc": "2026-12-10T00:00:00Z",
+      "effective_end_utc": "2026-12-20T00:00:00Z",
+      "notes": "Dirty overlapping window and stale expected_version test fixture",
+      "grades": [],
+      "alias_edges": []
+    }
+  ]
+}

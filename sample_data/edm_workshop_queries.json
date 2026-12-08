@@ -1,0 +1,50 @@
+{
+  "dataset_name": "edm_workshop_queries_dirty_v1",
+  "queries": [
+    {
+      "query_id": "q-normal-mirror-01",
+      "operator_role": "镜面模仁电火花工艺员",
+      "process_mode": "MIRROR_EDM",
+      "raw_query": "波科3号 3um 1.81g/cm3 镜面精打",
+      "spec_text": "粒度 3.0um 密度 1.81 g/cm3 电阻率 14.5 uΩ·m 肖氏硬度 73 HSD",
+      "timestamp_utc": "2026-12-10T08:30:00Z",
+      "raw_logits": {"POCO-EDM-3": 6.4, "ISO-63": 5.1, "TTK-4": 4.2, "G347": 1.8}
+    },
+    {
+      "query_id": "q-dirty-bom-emoji-02",
+      "operator_role": "精密接插件模具组",
+      "process_mode": "MIRROR_EDM",
+      "raw_query": "\ufeff\u200bＩＳＯ－６３\u200c 🔥 ３．５μｍ 1820kg/m3 １５．０μΩ·m",
+      "spec_text": "３．５μｍ 1820 kg/m³ 1.50 mΩ·cm 78 HSD",
+      "timestamp_utc": "2026-12-10T16:45:00+08:00",
+      "raw_logits": {"ISO-63": 500.0, "TTK-4": 498.5, "IG-43": 494.0, "G347": -500.0}
+    },
+    {
+      "query_id": "q-coarse-trap-03",
+      "operator_role": "夜班粗打替料员",
+      "process_mode": "FINE_FINISHING",
+      "raw_query": "东洋TTK4 替代 粗晶开粗料 18um",
+      "spec_text": "粒度 18um 密度 1.80 g/cm3 电阻率 9.8 uΩ·m 49 HSD",
+      "timestamp_utc": "2026-12-11T01:15:00Z",
+      "raw_logits": {"TTK-4": 5.2, "G347": 5.0, "HK-6": 4.4}
+    },
+    {
+      "query_id": "q-cyclic-alias-04",
+      "operator_role": "腔体精加工工艺员",
+      "process_mode": "MIRROR_EDM",
+      "raw_query": "西格里S180 / R8710 等价互换 3um",
+      "spec_text": "3.0 um 1.88 g/cm3 13.0 uΩ·m 75 HSD",
+      "timestamp_utc": "2026-12-11T09:00:00Z",
+      "raw_logits": {"S180": 8.0, "ISO-63": 6.2, "POCO-EDM-3": 5.9}
+    },
+    {
+      "query_id": "q-ood-noise-05",
+      "operator_role": "未知工单导入",
+      "process_mode": "MIRROR_EDM",
+      "raw_query": "\u200d铜钨合金CuW75烧结钨电极坯料",
+      "spec_text": "",
+      "timestamp_utc": "2026-12-11T11:20:00Z",
+      "raw_logits": {"POCO-EDM-3": -0.40, "ISO-63": -0.45, "TTK-4": -0.50, "G347": -0.70}
+    }
+  ]
+}
